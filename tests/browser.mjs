@@ -53,7 +53,9 @@ try {
   await card.locator(".sets button").filter({ hasText: "60 × 8" }).waitFor();
   await card.getByRole("checkbox").click();
   await card.getByRole("checkbox").click();
-  await visible("Ставь 62.5 кг × 6 (прошлый раз 60 кг: 8/8/8, +2.5 кг)");
+  await visible(
+    "8 повт. — в пределах цели (6–8). На следующий подход оставь 60 кг.",
+  );
   await p.locator("textarea").fill("Тест");
   await click("Завершить");
   await click("История");
@@ -134,10 +136,26 @@ try {
   await click("День А");
   await layout();
   assert.equal(await card.locator("input").first().inputValue(), "62.5");
+  const weight = card.locator("input").first();
+  const reps = card.locator("input").last();
+  await weight.fill("25");
+  for (const next of ["27.5", "30"]) {
+    await reps.fill("11");
+    await card.getByRole("checkbox").click();
+    await visible(
+      `11 повт. — выше цели (6–8). На следующий подход поставь ${next} кг.`,
+    );
+    assert.equal(await weight.inputValue(), next);
+    assert.equal(await reps.inputValue(), "7");
+  }
+  await reps.fill("5");
+  await card.getByRole("checkbox").click();
+  await visible("5 повт. — ниже цели (6–8). На следующий подход оставь 30 кг.");
+  assert.equal(await weight.inputValue(), "30");
+  await layout();
   assert.deepEqual(errors, []);
   console.log("OK: workout, offline reload, charts, catalog, JSON restore");
 } finally {
   await browser?.close();
   await server.close();
 }
-

@@ -42,7 +42,44 @@ function increase(e: Exercise, base: number, sets: Entry[]) {
     (fallback > base && isFinite(Math.fround(fallback)) ? fallback : next);
   return { kg, reps: Math.min(max, Math.max(min, predict(kg))) };
 }
-// Caller supplies one session only. Warm-ups never count towards the target.
+// Live advice uses only the last confirmed set, even after a change of weight.
+export function nextSet(e: Exercise, last: Entry) {
+  const { minReps, maxReps, weightStep } = e;
+  const { kg, reps } = last;
+  const range = minReps === maxReps ? String(minReps) : `${minReps}–${maxReps}`;
+  if (reps <= maxReps) {
+    const result = reps < minReps ? "ниже цели" : "в пределах цели";
+    return {
+      goal: { kg, reps: reps < minReps ? minReps : maxReps },
+      text: `${reps} повт. — ${result} (${range}). На следующий подход оставь ${show(kg)} кг.`,
+    };
+  }
+
+  const target = Math.round((minReps + maxReps) / 2);
+  // Epley e1RM / (1 + target / 30), cancelling the two factors of 30.
+  const raw = new Decimal(kg).times(30 + reps).div(30 + target);
+  const nearest = raw.div(weightStep).toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
+  // The starting weight may itself be off the equipment's step grid.
+  const minimum = new Decimal(kg)
+    .div(weightStep)
+    .toDecimalPlaces(0, Decimal.ROUND_CEIL)
+    .plus(1);
+  const next = (nearest.lt(minimum) ? minimum : nearest)
+    .times(weightStep)
+    .toNumber();
+  if (!Number.isFinite(Math.fround(next)) || next <= kg) {
+    return {
+      goal: { kg, reps: target },
+      text: "Не удалось подобрать больший вес. Проверь вес и шаг упражнения.",
+    };
+  }
+  return {
+    goal: { kg: next, reps: target },
+    text: `${reps} повт. — выше цели (${range}). На следующий подход поставь ${show(next)} кг.`,
+  };
+}
+
+// The first set of a new workout still uses the previous session's working sets.
 export function recommend(e: Exercise, entries: Entry[]) {
   const { targetSets: t, minReps: min, maxReps: max } = e;
   if (!entries.length)
@@ -103,13 +140,7 @@ export function prepare(
       kg: goal ? show(goal.kg) : "",
       reps: String(goal?.reps ?? min),
     };
-  if (
-    !goal ||
-    d.editing ||
-    d.index < d.done.length ||
-    goal.kg !== Math.max(...d.done.map((s) => s.kg))
-  )
-    return d;
+  if (!goal || d.editing || d.index < d.done.length) return d;
   return {
     ...d,
     kg: show(goal.kg),

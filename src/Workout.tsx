@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { DB, Exercise, Draft } from "./data";
 import {
   recommend,
+  nextSet,
   prepare,
   kilos,
   shift,
@@ -75,14 +76,17 @@ export function Workout({
   const last = db.sessions.find((s) =>
     history.some((h) => h.sessionId === s.id),
   );
-  const source = old?.done.length
-    ? old.done
-    : history
-        .filter((h) => h.sessionId === last?.id)
-        .sort((a, b) => a.setNumber - b.setNumber)
-        .map((h) => ({ kg: h.weight, reps: h.reps }));
-  const { goal, text } = recommend(e, source),
-    d = prepare(old, goal, e.minReps);
+  const latest = old?.done.at(-1);
+  const { goal, text } = latest
+    ? nextSet(e, latest)
+    : recommend(
+        e,
+        history
+          .filter((h) => h.sessionId === last?.id)
+          .sort((a, b) => a.setNumber - b.setNumber)
+          .map((h) => ({ kg: h.weight, reps: h.reps })),
+      );
+  const d = prepare(old, goal, e.minReps);
   const { done, index, editing } = d,
     correct = index < done.length,
     kg = kilos(d.kg),
@@ -111,7 +115,7 @@ export function Workout({
           Рабочие подходы · {working} из {done.length} выполненных
         </small>
       )}
-      <div className="banner">
+      <div className="banner" aria-live="polite" aria-atomic="true">
         <Units text={text} />
       </div>
       {!!done.length && (
